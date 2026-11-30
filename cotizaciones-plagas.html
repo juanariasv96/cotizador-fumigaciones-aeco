@@ -4619,7 +4619,8 @@
         </div>
         <div class="field" style="max-width:140px;">
           <label for="cargaOdometro">Odómetro (km)</label>
-          <input type="number" id="cargaOdometro" min="0" step="1">
+          <input type="text" id="cargaOdometro" inputmode="numeric" autocomplete="off" placeholder="Ej. 88334 (sin puntos)">
+          <div class="hint" id="cargaOdometroUltimo"></div>
         </div>
         <div class="field" style="min-width:160px;">
           <label for="cargaGasolinera">Gasolinera</label>
@@ -4679,7 +4680,7 @@
         </div>
         <div class="field" style="max-width:140px;">
           <label for="mantenimientoOdometro">Odómetro (km)</label>
-          <input type="number" id="mantenimientoOdometro" min="0" step="1">
+          <input type="text" id="mantenimientoOdometro" inputmode="numeric" autocomplete="off" placeholder="Ej. 88334">
         </div>
         <div class="field" style="min-width:160px;">
           <label for="mantenimientoHechoPor">Hecho por</label>
@@ -18219,6 +18220,7 @@
   }
 
   function renderVehiculoDetalle(){
+    pintarUltimoKmCarga();
     const v = vehiculosCache.find(x => x.id === vehiculoDetalleActualId);
     if(!v) return;
     const oficina = esOficinaActual();
@@ -18439,6 +18441,27 @@
   // dueño y asistente; lo que faltaba era el botón).
   let cargaEditandoId = null;
 
+  // El odómetro se escribía con punto de miles ("88.334") y se guardaba
+  // como 88.334 km: el kilometraje del vehículo no avanzaba. Aquí se lee
+  // siempre como número entero de km.
+  function leerKm(id){
+    const t = String(document.getElementById(id).value || '').replace(/[\s.,']/g, '');
+    if(!t) return null;
+    return /^\d+$/.test(t) ? parseInt(t, 10) : NaN;
+  }
+  function pintarUltimoKmCarga(){
+    const el = document.getElementById('cargaOdometroUltimo');
+    if(!el) return;
+    const v = (vehiculosCache || []).find(x => x.id === vehiculoDetalleActualId);
+    el.textContent = v && v.km_actual ? 'Último registrado: ' + Number(v.km_actual).toLocaleString('es-MX') + ' km' : '';
+  }
+  async function subirKmActual(vehiculoId, km){
+    const v = (vehiculosCache || []).find(x => x.id === vehiculoId);
+    if(!km || !v || Number(v.km_actual || 0) >= km) return;
+    const { error } = await supabaseClient.from('vehiculos').update({ km_actual: km }).eq('id', vehiculoId);
+    if(error) console.warn('No se pudo actualizar km_actual (lo actualiza la base al registrar):', error.message);
+  }
+
   function limpiarFormularioCarga(){
     ['cargaFecha','cargaLitros','cargaMonto','cargaOdometro','cargaGasolinera','cargaTipoCombustible','cargaNota']
       .forEach(id => { document.getElementById(id).value = ''; });
@@ -18448,6 +18471,7 @@
     document.getElementById('btnAgregarCarga').textContent = 'Agregar carga';
     document.getElementById('cargaCancelarEdicionCampo').classList.add('hidden');
     document.getElementById('cargaEditandoAviso').classList.add('hidden');
+    pintarUltimoKmCarga();
   }
 
   function cargarFormularioCargaParaEditar(carga){
@@ -18476,7 +18500,18 @@
     if(!fecha){ alert('Elige una fecha.'); return; }
     const litros = document.getElementById('cargaLitros').value ? Number(document.getElementById('cargaLitros').value) : null;
     const monto = document.getElementById('cargaMonto').value ? Number(document.getElementById('cargaMonto').value) : null;
-    const odometro = document.getElementById('cargaOdometro').value ? Number(document.getElementById('cargaOdometro').value) : null;
+    const odometro = leerKm('cargaOdometro');
+    if(Number.isNaN(odometro)){ alert('El odómetro debe ser solo números, por ejemplo 88334.'); return; }
+    if(odometro != null){
+      const veh = (vehiculosCache || []).find(x => x.id === vehiculoDetalleActualId);
+      const ultimo = veh ? Number(veh.km_actual || 0) : 0;
+      const fmt = n => Number(n).toLocaleString('es-MX');
+      if(ultimo && !cargaEditandoId && odometro < ultimo - 50){
+        if(!confirm(`El último kilometraje registrado de ${veh.alias} es ${fmt(ultimo)} km y escribiste ${fmt(odometro)} km (menos).\n\nRevisa el tablero. ¿Guardar así de todos modos?`)) return;
+      } else if(ultimo && odometro > ultimo + 3000){
+        if(!confirm(`Escribiste ${fmt(odometro)} km: son ${fmt(odometro - ultimo)} km más que el último registro (${fmt(ultimo)} km).\n\n¿Está bien?`)) return;
+      }
+    }
     const precioLitro = (litros && monto && litros > 0) ? Number((monto / litros).toFixed(3)) : null;
 
     const campos = {
@@ -18503,9 +18538,11 @@
         }));
         if(error){ alert('No se pudo registrar la carga: ' + error.message); return; }
       }
+      await subirKmActual(vehiculoDetalleActualId, odometro);
       limpiarFormularioCarga();
       await cargarVehiculoRegistros(vehiculoDetalleActualId);
       await refrescarVehiculoEnCache(vehiculoDetalleActualId);
+      pintarUltimoKmCarga();
       renderVehiculoDetalle();
     } finally {
       btn.disabled = false;
@@ -18552,7 +18589,7 @@
         tipo: document.getElementById('mantenimientoTipo').value || null,
         descripcion: document.getElementById('mantenimientoDescripcion').value.trim() || null,
         costo: document.getElementById('mantenimientoCosto').value ? Number(document.getElementById('mantenimientoCosto').value) : null,
-        odometro: document.getElementById('mantenimientoOdometro').value ? Number(document.getElementById('mantenimientoOdometro').value) : null,
+        odometro: Number.isFinite(leerKm('mantenimientoOdometro')) ? leerKm('mantenimientoOdometro') : null,
         hecho_por: document.getElementById('mantenimientoHechoPor').value.trim() || null,
         proximo_km: document.getElementById('mantenimientoProximoKm').value ? Number(document.getElementById('mantenimientoProximoKm').value) : null,
         proxima_fecha: document.getElementById('mantenimientoProximaFecha').value || null,
@@ -18561,6 +18598,7 @@
         creado_por: (usuarioActual && usuarioActual.id) || null,
       });
       if(error){ alert('No se pudo registrar el mantenimiento: ' + error.message); return; }
+      { const kmM = leerKm('mantenimientoOdometro'); if(Number.isFinite(kmM)) await subirKmActual(vehiculoDetalleActualId, kmM); }
       document.getElementById('mantenimientoFecha').value = '';
       document.getElementById('mantenimientoCosto').value = '';
       document.getElementById('mantenimientoOdometro').value = '';
