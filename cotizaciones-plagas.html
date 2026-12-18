@@ -4453,7 +4453,7 @@
 
     <div class="empleado-subseccion">
       <h3 style="font-size:14px;color:var(--verde-oscuro);margin:0 0 10px 0;">Vacaciones por antigüedad</h3>
-      <p class="hint" style="margin-top:0;">Desglose por año de antigüedad (el derecho crece cada año). Agregar es de dueño y asistente; editar/borrar es solo del dueño.</p>
+      <p class="hint" style="margin-top:0;">Desglose por año de antigüedad (el derecho crece cada año). Agregar y editar es de dueño y asistente; borrar es solo del dueño.</p>
       <div class="grid" id="empleadoVacacionAntiguedadForm" style="align-items:end;">
         <div class="field" style="max-width:140px;">
           <label for="vacAntiguedadAnio">Año de antigüedad</label>
@@ -17523,7 +17523,7 @@
     }
   });
 
-  // ---- Vacaciones por antigüedad (agregar/ver: dueño y asistente; editar/borrar: solo dueño) ----
+  // ---- Vacaciones por antigüedad (agregar/ver/editar: dueño y asistente; borrar: solo dueño) ----
   function renderEmpleadoVacacionesAntiguedadLista(esDueno){
     const cont = document.getElementById('empleadoVacacionesAntiguedadLista');
     if(!empleadoVacacionesAntiguedadCache.length){
@@ -17540,12 +17540,10 @@
           — ${v.dias_disponibles} disponibles, ${v.dias_tomados} tomados, ${restan} restan
           ${v.nota ? `<div class="hint">${escapeHtml(v.nota)}</div>` : ''}
         </div>
-        ${esDueno ? `
-          <div class="actions-row" style="margin-top:0;">
-            <button type="button" class="btn secondary small" data-action="editar-vacacion-antiguedad" data-id="${v.id}">Editar</button>
-            <button type="button" class="btn danger small" data-action="eliminar-vacacion-antiguedad" data-id="${v.id}">Eliminar</button>
-          </div>
-        ` : ''}
+        <div class="actions-row" style="margin-top:0;">
+          <button type="button" class="btn secondary small" data-action="editar-vacacion-antiguedad" data-id="${v.id}">Editar</button>
+          ${esDueno ? `<button type="button" class="btn danger small" data-action="eliminar-vacacion-antiguedad" data-id="${v.id}">Eliminar</button>` : ''}
+        </div>
       </div>
       `;
     }).join('');
